@@ -136,7 +136,7 @@ export function TasksView() {
                     }}
                   >
                     <Plus />
-                    Nhập nhiệm vụ từ Excel
+                    Nhập nhiệm vụ từ Excel/Word
                   </Btn>
                 </>
               )}

@@ -197,6 +197,44 @@ export async function parseTaskExcel(
     raw: true,
     defval: "",
   });
+  return parseTaskRows(rows, data, month, options, (v: any) =>
+    excelDate(v, !!book.Workbook?.WBProps?.date1904, X),
+  );
+}
+
+/** Import a .docx (công văn giao nhiệm vụ, or a Word table in the template layout). */
+export async function parseTaskDocx(
+  bytes: ArrayBuffer,
+  data: any,
+  month: string,
+  options: { defaultUnitId?: string; unitProposal?: boolean } = {},
+) {
+  const { docxToTaskRows } = await import("./task-docx");
+  const rows = await docxToTaskRows(bytes, data, month, options);
+  return parseTaskRows(rows, data, month, options, (v: any) => excelDate(v));
+}
+
+/** Pick the reader by file name: .docx goes to Word, the rest to Excel. */
+export async function parseTaskFile(
+  name: string,
+  bytes: ArrayBuffer,
+  data: any,
+  month: string,
+  options: { defaultUnitId?: string; unitProposal?: boolean } = {},
+) {
+  return /\.docx$/i.test(name)
+    ? parseTaskDocx(bytes, data, month, options)
+    : parseTaskExcel(bytes, data, month, options);
+}
+
+/** Validate rows (first matching row is the header) shared by Excel and Word imports. */
+export function parseTaskRows(
+  rows: any[][],
+  data: any,
+  month: string,
+  options: { defaultUnitId?: string; unitProposal?: boolean } = {},
+  date: (v: any) => string = (v: any) => excelDate(v),
+) {
   if (rows.length > 10000)
     throw new Error(
       "Bảng vượt giới hạn dòng đọc. Mỗi lần nhập tối đa 200 nhiệm vụ.",
@@ -216,7 +254,6 @@ export async function parseTaskExcel(
   const cfg = { ...defaults, ...data.settings };
   const seen = new Set<string>();
   const result: any[] = [];
-  const date = (v: any) => excelDate(v, !!book.Workbook?.WBProps?.date1904, X);
   const time = (v: any) => {
     if (typeof v === "number") {
       const n = Math.round((v % 1) * 1440);
@@ -268,9 +305,13 @@ export async function parseTaskExcel(
     const row = rows[i];
     const hasUserInput = headers.some(
       (header, index) =>
-        !["mã nhập", "id hệ thống", "phiên bản", "tháng theo dõi"].includes(
-          header,
-        ) && text(row[index]) !== "",
+        ![
+          "mã nhập",
+          "id hệ thống",
+          "phiên bản",
+          "tháng theo dõi",
+          "cảnh báo",
+        ].includes(header) && text(row[index]) !== "",
     );
     if (!hasUserInput) continue;
     const errors: string[] = [];
@@ -481,7 +522,9 @@ export async function parseTaskExcel(
       Number(old.target || 0) === Number(payload.target || 0) &&
       [...(old.partners || [])].sort().join("|") ===
         [...payload.partners].sort().join("|");
-    const warnings: string[] = [];
+    const warnings: string[] = text(get("Cảnh báo"))
+      ? text(get("Cảnh báo")).split("\n")
+      : [];
     const typedAssigned = date(get("Ngày giao"));
     if (typedAssigned && typedAssigned.slice(0, 7) !== period)
       warnings.push(

@@ -76,6 +76,8 @@ import {
   reportScheduleLabel,
   uniqueYear,
   localDate,
+  completionLabel,
+  completionTiming,
 } from "@/lib/domain";
 import {
   exportReport,
@@ -147,6 +149,18 @@ export function AppModals() {
   const reportTask =
     data.tasks.find((item: any) => item.id === form.taskId) || selectedTask;
   const percentageOnlyReport = isPercentageProgressTask(reportTask);
+  const lastConfirmedReport = selectedTask
+    ? data.reports
+        .filter(
+          (report: any) =>
+            report.taskId === selectedTask.id && report.state === "confirmed",
+        )
+        .sort((a: any, b: any) =>
+          (b.reviewed || b.updated || "").localeCompare(
+            a.reviewed || a.updated || "",
+          ),
+        )[0]
+    : null;
   const selectedSubmittedReports = selectedTask
     ? data.reports.filter(
         (report: any) =>
@@ -212,13 +226,19 @@ export function AppModals() {
               <span
                 className={
                   "badge " +
-                  (deadlineState(
-                    selectedTask || {},
-                    new Date(),
-                    cfg.warningDays,
-                  ) === "overdue"
-                    ? "red"
-                    : "gray")
+                  ({
+                    overdue: "red",
+                    doneLate: "red",
+                    soon: "amber",
+                    done: "green",
+                    doneEarly: "green",
+                  }[
+                    deadlineState(
+                      selectedTask || {},
+                      new Date(),
+                      cfg.warningDays,
+                    ) as string
+                  ] || "gray")
                 }
               >
                 {
@@ -276,6 +296,16 @@ export function AppModals() {
                       ],
                       ["Thời hạn gốc", fmt(selectedTask.originalDue)],
                       ["Thời hạn hiện hành", fmt(selectedTask.due)],
+                      ...(completionTiming(selectedTask)
+                        ? [
+                            [
+                              "Ngày hoàn thành",
+                              fmt(completionTiming(selectedTask)?.date || "") +
+                                " · " +
+                                completionLabel(selectedTask),
+                            ],
+                          ]
+                        : []),
                       [
                         "Chỉ tiêu định lượng",
                         selectedTask.target
@@ -446,6 +476,84 @@ export function AppModals() {
                       >
                         <Bell />
                         Gửi nhắc
+                      </Btn>
+                    )}
+                    {approver(user) && selectedTask.status === "assigned" && (
+                      <Btn
+                        disabled={busy}
+                        title="Đưa nhiệm vụ về Chờ duyệt giao việc để sửa lại"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Hủy phê duyệt giao việc? Nhiệm vụ sẽ trở về trạng thái Chờ duyệt giao việc để sửa lại.",
+                            )
+                          )
+                            run(
+                              () =>
+                                api("task-action", {
+                                  ...selectedTask,
+                                  action: "unassign",
+                                }),
+                              "Đã hủy phê duyệt giao việc.",
+                              false,
+                            );
+                        }}
+                      >
+                        <RotateCcw />
+                        Hủy phê duyệt giao việc
+                      </Btn>
+                    )}
+                    {approver(user) &&
+                      selectedTask.status === "done" &&
+                      lastConfirmedReport && (
+                        <Btn
+                          disabled={busy}
+                          title="Hủy xác nhận báo cáo hoàn thành gần nhất, nhiệm vụ trở lại Chờ xác nhận kết quả"
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `Hủy xác nhận hoàn thành? Báo cáo ${lastConfirmedReport.progress}% của ${unitName(lastConfirmedReport.unit)} sẽ trở lại Chờ xác nhận, nhiệm vụ trở lại Chờ xác nhận kết quả.`,
+                              )
+                            )
+                              run(
+                                () =>
+                                  api("report-action", {
+                                    id: lastConfirmedReport.id,
+                                    version: lastConfirmedReport.version,
+                                    action: "revoke",
+                                  }),
+                                "Đã hủy xác nhận hoàn thành.",
+                                false,
+                              );
+                          }}
+                        >
+                          <RotateCcw />
+                          Hủy xác nhận hoàn thành
+                        </Btn>
+                      )}
+                    {approver(user) && (
+                      <Btn
+                        danger
+                        disabled={busy}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Xóa vĩnh viễn nhiệm vụ "${selectedTask.title}"? Toàn bộ báo cáo, đầu việc, bình luận và minh chứng của nhiệm vụ cũng bị xóa, không khôi phục được.`,
+                            )
+                          )
+                            run(
+                              () =>
+                                api("task-delete", {
+                                  id: selectedTask.id,
+                                  version: selectedTask.version,
+                                }),
+                              "Đã xóa nhiệm vụ.",
+                              false,
+                            ).then((r: any) => r && setSelected(null));
+                        }}
+                      >
+                        <Trash2 />
+                        Xóa nhiệm vụ
                       </Btn>
                     )}
                   </div>
@@ -744,6 +852,33 @@ export function AppModals() {
                                 </Btn>
                               </>
                             )}
+                          {r.state === "confirmed" && approver(user) && (
+                            <Btn
+                              small
+                              disabled={busy}
+                              title="Báo cáo trở lại Chờ xác nhận để duyệt lại hoặc yêu cầu bổ sung"
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    "Hủy xác nhận báo cáo này? Báo cáo trở lại Chờ xác nhận và tiến độ nhiệm vụ quay về lần xác nhận trước.",
+                                  )
+                                )
+                                  run(
+                                    () =>
+                                      api("report-action", {
+                                        id: r.id,
+                                        version: r.version,
+                                        action: "revoke",
+                                      }),
+                                    "Đã hủy xác nhận báo cáo.",
+                                    false,
+                                  );
+                              }}
+                            >
+                              <RotateCcw />
+                              Hủy xác nhận
+                            </Btn>
+                          )}
                           {r.state === "confirmed" &&
                             canReport(user, selectedTask) && (
                               <Btn
@@ -1146,7 +1281,7 @@ export function AppModals() {
                     remind: "Gửi nhắc việc nội bộ",
                     password: "Đổi mật khẩu",
                     export: "Xuất báo cáo",
-                    taskImport: "Nhập và cập nhật nhiệm vụ từ Excel",
+                    taskImport: "Nhập và cập nhật nhiệm vụ từ Excel hoặc Word",
                     preview: "Xem trước báo cáo",
                     snapshots: "Hồ sơ báo cáo đã chốt",
                     documentFiles: "Tài liệu văn bản nguồn",
@@ -1184,15 +1319,15 @@ export function AppModals() {
                   Tải mẫu Excel gọn
                 </Btn>
                 <label className="excel-file-picker">
-                  <strong>Chọn file Excel đã điền</strong>
+                  <strong>Chọn file Excel hoặc Word</strong>
                   <span>
-                    Tháng nhập: {month.slice(5)}/{month.slice(0, 4)} · XLSX/XLS
-                    · Tối đa 5 MB
+                    Tháng nhập: {month.slice(5)}/{month.slice(0, 4)} ·
+                    XLSX/XLS/DOCX · Tối đa 5 MB
                   </span>
                   <input
-                    aria-label="Chọn bảng nhiệm vụ Excel"
+                    aria-label="Chọn bảng nhiệm vụ Excel hoặc văn bản Word"
                     type="file"
-                    accept=".xlsx,.xls"
+                    accept=".xlsx,.xls,.docx"
                     disabled={busy}
                     onChange={(e) => {
                       const f = e.target.files?.[0];
@@ -1205,8 +1340,11 @@ export function AppModals() {
               <div className="text-sm mb-4">
                 <p className="muted mt-2">
                   Điền từ dòng 2, không sửa cột mã ẩn. Sau khi chọn file, kiểm
-                  tra từng dòng rồi bấm Lưu hệ thống. Nếu tệp chưa tự tải, dùng
-                  liên kết tải xuất hiện bên dưới.
+                  tra từng dòng rồi bấm Lưu hệ thống. File Word (công văn): mỗi
+                  mục đánh số (1., 1.1., a)…) là một nhiệm vụ, tiêu đề mục ghi
+                  tên đơn vị chủ trì, hạn lấy từ câu như “trước ngày
+                  31/12/2026”; hoặc dùng bảng có cột Nội dung nhiệm vụ. Nếu tệp
+                  chưa tự tải, dùng liên kết tải xuất hiện bên dưới.
                 </p>
               </div>
               {importFileName && (
@@ -1317,7 +1455,7 @@ export function AppModals() {
                   )}
                   <div className="form-footer">
                     <Pick
-                      label="Cách xử lý nhiệm vụ Excel"
+                      label="Cách xử lý nhiệm vụ nhập từ file"
                       value={
                         approver(user)
                           ? importAction

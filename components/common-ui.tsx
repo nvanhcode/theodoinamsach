@@ -231,6 +231,7 @@ export const deadlineLabels: any = {
   overdue: "Quá hạn",
   soon: "Sắp đến hạn",
   onTime: "Trong hạn",
+  doneEarly: "Hoàn thành trước hạn",
   done: "Hoàn thành đúng hạn",
   doneLate: "Hoàn thành sau hạn",
   inactive: "Tạm ngừng theo dõi",

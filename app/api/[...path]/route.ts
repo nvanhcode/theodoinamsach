@@ -11,7 +11,7 @@ import {
   readyTemplateName,
   excelMime,
 } from "@/lib/ready-task-template";
-import { buildTaskTemplate, parseTaskExcel } from "@/lib/task-excel";
+import { buildTaskTemplate, parseTaskFile } from "@/lib/task-excel";
 import { reconcileBrand } from "@/lib/brand";
 import { reconcileUnitDirectory } from "@/lib/unit-directory";
 import {
@@ -154,6 +154,90 @@ async function reconcileApprovedCompletions(u: any) {
     );
     Object.assign(task, saved);
   }
+}
+/**
+ * Deletes tasks together with their reports, milestones, notices, comments
+ * and stored files. Returns counts for the audit log.
+ */
+async function deleteTaskTree(tasks: any[]) {
+  const taskIds = new Set<string>(tasks.map((task: any) => task.id));
+  const reports = (await records("report")).filter((r: any) =>
+    taskIds.has(r.taskId),
+  );
+  const milestones = (await records("milestone")).filter((m: any) =>
+    taskIds.has(m.taskId),
+  );
+  const notices = (await records("notice")).filter((n: any) =>
+    taskIds.has(n.taskId),
+  );
+  const comments = (await records("comment")).filter((c: any) =>
+    taskIds.has(c.taskId),
+  );
+  const dependentIds = [
+    ...Array.from(taskIds),
+    ...reports.map((r: any) => r.id),
+    ...milestones.map((m: any) => m.id),
+    ...notices.map((n: any) => n.id),
+    ...comments.map((c: any) => c.id),
+  ];
+  const fileIds = new Set<string>(
+    tasks.flatMap((task: any) =>
+      Array.isArray(task.evidenceIds) ? task.evidenceIds : [],
+    ),
+  );
+  for (let i = 0; i < dependentIds.length; i += 100) {
+    const ids = dependentIds.slice(i, i + 100);
+    const placeholders = ids.map(() => "?").join(",");
+    const attached = await all(
+      `SELECT id FROM files WHERE parent_id IN (${placeholders})`,
+      ...ids,
+    );
+    for (const file of attached) fileIds.add(file.id);
+  }
+
+  let failedFileDeletes = 0;
+  const fileDeleteResults = await Promise.allSettled(
+    Array.from(fileIds, (fileId) => bucket().delete(fileId)),
+  );
+  failedFileDeletes = fileDeleteResults.filter(
+    (result) => result.status === "rejected",
+  ).length;
+
+  const recordsToDelete = [
+    ...Array.from(taskIds),
+    ...reports.map((r: any) => r.id),
+    ...milestones.map((m: any) => m.id),
+    ...notices.map((n: any) => n.id),
+    ...comments.map((c: any) => c.id),
+  ];
+  const statements: any[] = [];
+  for (let i = 0; i < fileIds.size; i += 100) {
+    const ids = Array.from(fileIds).slice(i, i + 100);
+    statements.push(
+      stmt(
+        `DELETE FROM files WHERE id IN (${ids.map(() => "?").join(",")})`,
+        ...ids,
+      ),
+    );
+  }
+  for (let i = 0; i < recordsToDelete.length; i += 100) {
+    const ids = recordsToDelete.slice(i, i + 100);
+    statements.push(
+      stmt(
+        `DELETE FROM records WHERE id IN (${ids.map(() => "?").join(",")})`,
+        ...ids,
+      ),
+    );
+  }
+  for (let i = 0; i < statements.length; i += 80)
+    await db().batch(statements.slice(i, i + 80));
+  return {
+    deletedTasks: tasks.length,
+    deletedReports: reports.length,
+    deletedComments: comments.length,
+    deletedFiles: fileIds.size,
+    failedFileDeletes,
+  };
 }
 async function handle(req: Request, initialDefault = false) {
   try {
@@ -403,9 +487,9 @@ async function handle(req: Request, initialDefault = false) {
         month = String(form.get("month") || "");
       check(
         file instanceof File &&
-          file.name.toLowerCase().endsWith(".xlsx") &&
+          /\.(xlsx|docx)$/i.test(file.name) &&
           file.size <= 5 * 1024 * 1024,
-        "Chọn file XLSX tối đa 5 MB.",
+        "Chọn file XLSX hoặc DOCX tối đa 5 MB.",
         400,
       );
       check(/^\d{4}-(0[1-9]|1[0-2])$/.test(month), "Chọn tháng hợp lệ.", 400);
@@ -422,7 +506,8 @@ async function handle(req: Request, initialDefault = false) {
       };
       try {
         return json({
-          rows: await parseTaskExcel(
+          rows: await parseTaskFile(
+            (file as File).name,
             await (file as File).arrayBuffer(),
             data,
             month,
@@ -431,7 +516,7 @@ async function handle(req: Request, initialDefault = false) {
       } catch (e: any) {
         fail(
           e.message ||
-            "Không đọc được bảng Excel. Hãy dùng mẫu XLSX của website.",
+            "Không đọc được file. Hãy dùng mẫu XLSX của website hoặc file Word giao nhiệm vụ.",
           400,
         );
       }
@@ -1374,84 +1459,7 @@ async function handle(req: Request, initialDefault = false) {
           },
         });
 
-      const reports = (await records("report")).filter((r: any) =>
-        taskIds.has(r.taskId),
-      );
-      const milestones = (await records("milestone")).filter((m: any) =>
-        taskIds.has(m.taskId),
-      );
-      const notices = (await records("notice")).filter((n: any) =>
-        taskIds.has(n.taskId),
-      );
-      const comments = (await records("comment")).filter((c: any) =>
-        taskIds.has(c.taskId),
-      );
-      const dependentIds = [
-        ...Array.from(taskIds),
-        ...reports.map((r: any) => r.id),
-        ...milestones.map((m: any) => m.id),
-        ...notices.map((n: any) => n.id),
-        ...comments.map((c: any) => c.id),
-      ];
-      const fileIds = new Set<string>(
-        tasks.flatMap((task: any) =>
-          Array.isArray(task.evidenceIds) ? task.evidenceIds : [],
-        ),
-      );
-      for (let i = 0; i < dependentIds.length; i += 100) {
-        const ids = dependentIds.slice(i, i + 100);
-        const placeholders = ids.map(() => "?").join(",");
-        const attached = await all(
-          `SELECT id FROM files WHERE parent_id IN (${placeholders})`,
-          ...ids,
-        );
-        for (const file of attached) fileIds.add(file.id);
-      }
-
-      let failedFileDeletes = 0;
-      const fileDeleteResults = await Promise.allSettled(
-        Array.from(fileIds, (fileId) => bucket().delete(fileId)),
-      );
-      failedFileDeletes = fileDeleteResults.filter(
-        (result) => result.status === "rejected",
-      ).length;
-
-      const recordsToDelete = [
-        ...Array.from(taskIds),
-        ...reports.map((r: any) => r.id),
-        ...milestones.map((m: any) => m.id),
-        ...notices.map((n: any) => n.id),
-        ...comments.map((c: any) => c.id),
-      ];
-      const statements: any[] = [];
-      for (let i = 0; i < fileIds.size; i += 100) {
-        const ids = Array.from(fileIds).slice(i, i + 100);
-        statements.push(
-          stmt(
-            `DELETE FROM files WHERE id IN (${ids.map(() => "?").join(",")})`,
-            ...ids,
-          ),
-        );
-      }
-      for (let i = 0; i < recordsToDelete.length; i += 100) {
-        const ids = recordsToDelete.slice(i, i + 100);
-        statements.push(
-          stmt(
-            `DELETE FROM records WHERE id IN (${ids.map(() => "?").join(",")})`,
-            ...ids,
-          ),
-        );
-      }
-      const summary = {
-        month,
-        deletedTasks: tasks.length,
-        deletedReports: reports.length,
-        deletedComments: comments.length,
-        deletedFiles: fileIds.size,
-        failedFileDeletes,
-      };
-      for (let i = 0; i < statements.length; i += 80)
-        await db().batch(statements.slice(i, i + 80));
+      const summary = { month, ...(await deleteTaskTree(tasks)) };
       await db().batch([
         log(
           u,
@@ -1460,6 +1468,29 @@ async function handle(req: Request, initialDefault = false) {
           null,
           summary,
         ),
+      ]);
+      return json({ ok: true, deleted: summary });
+    }
+    if (path === "task-delete" && method === "POST") {
+      check(
+        approver(u),
+        "Chỉ Chánh Văn phòng hoặc Phó Chánh Văn phòng được xóa nhiệm vụ.",
+        403,
+      );
+      const t = await taskFor(u, b.id);
+      check(t.version === b.version, "Nhiệm vụ đã được cập nhật.", 409);
+      await assertOpen(t.month);
+      check(
+        !(await records("task")).some((x: any) => x.previousId === t.id),
+        "Nhiệm vụ đã được chuyển tiếp sang kỳ sau. Hãy xóa nhiệm vụ chuyển tiếp trước.",
+        409,
+      );
+      const summary = await deleteTaskTree([t]);
+      await db().batch([
+        log(u, "Xóa nhiệm vụ", t.id, t, {
+          ...summary,
+          reason: safe(b.reason),
+        }),
       ]);
       return json({ ok: true, deleted: summary });
     }
@@ -1475,6 +1506,22 @@ async function handle(req: Request, initialDefault = false) {
       } else if (a === "assign") {
         check(approver(u) && t.status === "pending");
         d.status = "assigned";
+      } else if (a === "unassign") {
+        // Undo "Phê duyệt giao việc" made by mistake, while the unit has not
+        // reported anything yet.
+        check(
+          approver(u) && t.status === "assigned",
+          "Chỉ hủy phê duyệt được nhiệm vụ ở trạng thái Đã giao.",
+          400,
+        );
+        check(
+          !(await records("report")).some(
+            (r: any) => r.taskId === t.id && r.state !== "draft",
+          ),
+          "Đơn vị đã gửi báo cáo cho nhiệm vụ này, không thể hủy phê duyệt giao việc.",
+          400,
+        );
+        d.status = "pending";
       } else if (a === "complete") {
         check(approver(u) && t.status === "review");
         const taskReports = (await records("report")).filter(
@@ -1699,6 +1746,58 @@ async function handle(req: Request, initialDefault = false) {
         "Báo cáo do Admin hoặc Phó Chánh Văn phòng phê duyệt.",
         403,
       );
+      if (b.action === "revoke") {
+        // Undo a confirmation made by mistake: the report waits for review
+        // again and the task falls back to the last other confirmed report.
+        check(
+          r.state === "confirmed",
+          "Chỉ hủy được báo cáo đã xác nhận.",
+          400,
+        );
+        const taskReports = (await records("report")).filter(
+          (x: any) => x.taskId === t.id && x.id !== r.id,
+        );
+        const previous = taskReports
+          .filter((x: any) => x.state === "confirmed")
+          .sort((x: any, y: any) =>
+            (y.reviewed || y.updated || "").localeCompare(
+              x.reviewed || x.updated || "",
+            ),
+          )[0];
+        const reportFileIds = new Set(
+          (await all("SELECT id FROM files WHERE parent_id=?", r.id)).map(
+            (f: any) => f.id,
+          ),
+        );
+        const rd = { ...r, state: "submitted" };
+        delete rd.reviewer;
+        delete rd.reviewed;
+        delete rd.reviewNote;
+        delete rd.reason;
+        const nextTask = {
+          ...t,
+          progress: Number(previous?.progress) || 0,
+          quantity: Number(previous?.quantity) || 0,
+          status: ["paused", "cancelled"].includes(t.status)
+            ? t.status
+            : "review",
+          evidenceIds: (t.evidenceIds || []).filter(
+            (fid: string) => !reportFileIds.has(fid),
+          ),
+        };
+        delete nextTask.completed;
+        const nr = await updatePair(
+          r,
+          rd,
+          t,
+          nextTask,
+          u,
+          "Hủy xác nhận báo cáo" +
+            (safe(b.reason) ? ": " + safe(b.reason) : ""),
+          "Hủy xác nhận báo cáo, khôi phục tiến độ",
+        );
+        return json(nr);
+      }
       check(r.state === "submitted", "Chỉ xử lý báo cáo đã gửi.", 400);
       check(["confirm", "return"].includes(b.action));
       if (b.action === "return")

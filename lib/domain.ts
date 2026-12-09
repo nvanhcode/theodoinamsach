@@ -189,10 +189,43 @@ export function reportScheduleLabel(t: any, cfg: any = defaults) {
 export function deadlineState(t: any, now = new Date(), warning = 3) {
   if (t.status === "cancelled" || t.status === "paused") return "inactive";
   const end = new Date(t.due + "T23:59:59+07:00");
-  if (t.status === "done")
-    return t.completed && new Date(t.completed) > end ? "doneLate" : "done";
+  if (t.status === "done") {
+    const timing = completionTiming(t);
+    return timing?.state === "late"
+      ? "doneLate"
+      : timing?.state === "early"
+        ? "doneEarly"
+        : "done";
+  }
   const d = (+end - +now) / 86400000;
   return d < 0 ? "overdue" : d <= warning ? "soon" : "onTime";
+}
+/**
+ * How a finished task's completion date (Vietnam time) compares with its due
+ * date: before the due day, on it, or after it, with the gap in days.
+ */
+export function completionTiming(t: any) {
+  if (t?.status !== "done" || !t.completed || !t.due) return null;
+  const doneDay = localDate(new Date(t.completed));
+  const days = Math.round(
+    (Date.parse(t.due + "T00:00:00Z") - Date.parse(doneDay + "T00:00:00Z")) /
+      86400000,
+  );
+  if (!Number.isFinite(days)) return null;
+  return {
+    date: doneDay,
+    days: Math.abs(days),
+    state: days > 0 ? "early" : days < 0 ? "late" : "onDay",
+  } as const;
+}
+export function completionLabel(t: any) {
+  const c = completionTiming(t);
+  if (!c) return "";
+  return c.state === "early"
+    ? `Trước hạn ${c.days} ngày`
+    : c.state === "late"
+      ? `Chậm ${c.days} ngày`
+      : "Đúng ngày hạn";
 }
 export function reportState(
   t: any,

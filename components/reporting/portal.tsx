@@ -30,7 +30,7 @@ import {
   isAdminRequestNotice,
 } from "@/lib/report-access";
 import { noticePriorityFor } from "@/lib/notice-priority";
-import { buildTaskTemplate, parseTaskExcel } from "@/lib/task-excel";
+import { buildTaskTemplate, parseTaskFile } from "@/lib/task-excel";
 import { saveImportRows } from "@/lib/save-import";
 import { uploadError } from "@/lib/upload-error";
 import {
@@ -722,10 +722,13 @@ export function ReportingPortal({
     setProposalFile(file.name);
     setProposalBusy(true);
     try {
-      if (!/\.xlsx?$/i.test(file.name) || file.size > 5 * 1024 * 1024)
-        throw new Error("Chọn tệp Excel XLSX/XLS, dung lượng tối đa 5 MB.");
+      if (!/\.(xlsx?|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024)
+        throw new Error(
+          "Chọn tệp Excel (XLSX/XLS) hoặc Word (DOCX), dung lượng tối đa 5 MB.",
+        );
       const fresh = await load();
-      const rows = await parseTaskExcel(
+      const rows = await parseTaskFile(
+        file.name,
         await file.arrayBuffer(),
         fresh,
         month,
@@ -739,7 +742,7 @@ export function ReportingPortal({
         `Đã đọc ${rows.length} dòng. Kiểm tra lỗi trước khi gửi admin phê duyệt.`,
       );
     } catch (e: any) {
-      setError(e.message || "Không đọc được tệp Excel.");
+      setError(e.message || "Không đọc được tệp Excel/Word.");
     } finally {
       setProposalBusy(false);
     }
@@ -951,15 +954,15 @@ export function ReportingPortal({
                 </button>
               </div>
               <label className="excel-file-picker">
-                <strong>Chọn tệp Excel để gửi admin</strong>
+                <strong>Chọn tệp Excel hoặc Word để gửi admin</strong>
                 <span>
-                  Kỳ {month.slice(5)}/{month.slice(0, 4)} · XLSX/XLS · tối đa 5
-                  MB
+                  Kỳ {month.slice(5)}/{month.slice(0, 4)} · XLSX/XLS/DOCX · tối
+                  đa 5 MB
                 </span>
                 <input
-                  aria-label="Chọn Excel đề xuất nhiệm vụ"
+                  aria-label="Chọn Excel hoặc Word đề xuất nhiệm vụ"
                   type="file"
-                  accept=".xlsx,.xls"
+                  accept=".xlsx,.xls,.docx"
                   disabled={proposalBusy}
                   onChange={(event) => {
                     const file = event.target.files?.[0];

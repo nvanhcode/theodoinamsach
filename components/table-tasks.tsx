@@ -27,6 +27,7 @@ import {
   deadlineState,
   office,
 } from "@/components/common-ui";
+import { completionLabel, completionTiming } from "@/lib/domain";
 
 export function TableTasks({ rows, full = false }: any) {
   const {
@@ -175,6 +176,22 @@ export function TableTasks({ rows, full = false }: any) {
                       ]
                     }
                   </small>
+                  {completionTiming(t) && (
+                    <small
+                      className="block"
+                      style={{
+                        fontSize: 11,
+                        color:
+                          completionTiming(t)?.state === "late"
+                            ? "#c2394e"
+                            : "#28724f",
+                      }}
+                      title="Ngày xác nhận hoàn thành so với thời hạn"
+                    >
+                      Xong {fmt(completionTiming(t)?.date || "")} ·{" "}
+                      {completionLabel(t)}
+                    </small>
+                  )}
                 </TableCell>
                 <TableCell className="progress-cell">
                   <div className="progress-text">

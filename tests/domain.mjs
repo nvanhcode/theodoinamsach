@@ -22,6 +22,8 @@ const {
   canReport,
   orderedGroups,
   activeReportWindow,
+  completionTiming,
+  completionLabel,
 } = await import(
   pathToFileURL(process.cwd() + "/.sites-runtime/domain-test/domain.mjs")
 );
@@ -245,6 +247,23 @@ test("Giao sau hạn báo cáo tuần: báo cáo đầu tiên thuộc tuần sau
   assert.equal(reportState(late, [], now, defaults), "notDue");
   const early = { ...late, assignedDate: "2026-11-02", assignedTime: "" };
   assert.equal(activeReportWindow(early, now, defaults).key, "2026-11-02");
+});
+test("Hoàn thành trước hạn, đúng ngày hạn và chậm hạn theo giờ Việt Nam", () => {
+  const t = { status: "done", due: "2026-10-09" };
+  // 2026-10-08 23:30 giờ Việt Nam → trước hạn 1 ngày
+  const early = { ...t, completed: "2026-10-08T16:30:00Z" };
+  assert.equal(deadlineState(early), "doneEarly");
+  assert.equal(completionTiming(early).days, 1);
+  assert.equal(completionLabel(early), "Trước hạn 1 ngày");
+  // 2026-10-09 23:59 giờ Việt Nam → đúng ngày hạn
+  const onDay = { ...t, completed: "2026-10-09T16:59:00Z" };
+  assert.equal(deadlineState(onDay), "done");
+  assert.equal(completionLabel(onDay), "Đúng ngày hạn");
+  // 2026-10-12 08:00 giờ Việt Nam → chậm 3 ngày
+  const late = { ...t, completed: "2026-10-12T01:00:00Z" };
+  assert.equal(deadlineState(late), "doneLate");
+  assert.equal(completionLabel(late), "Chậm 3 ngày");
+  assert.equal(completionTiming({ ...t, status: "working" }), null);
 });
 writeFileSync(
   "tests/DOMAIN-RESULTS.txt",

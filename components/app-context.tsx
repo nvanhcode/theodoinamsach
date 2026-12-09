@@ -28,7 +28,7 @@ import { bucketCounts, matchesTaskFilter } from "@/lib/progress-summary";
 import { saveImportRows } from "@/lib/save-import";
 import { uploadError } from "@/lib/upload-error";
 import { useRouter } from "next/navigation";
-import { buildTaskTemplate, parseTaskExcel } from "@/lib/task-excel";
+import { buildTaskTemplate, parseTaskFile } from "@/lib/task-excel";
 import {
   readyTemplateBytes,
   readyTemplateName,
@@ -654,11 +654,13 @@ export function AppProvider({
     setImportSaveProgress({ finished: 0, total: 0 });
     setImportPhase("Đang đọc và kiểm tra file…");
     try {
-      if (!/\.xlsx?$/i.test(file.name) || file.size > 5 * 1024 * 1024)
-        throw new Error("Chọn file Excel XLSX hoặc XLS, tối đa 5 MB.");
+      if (!/\.(xlsx?|docx)$/i.test(file.name) || file.size > 5 * 1024 * 1024)
+        throw new Error(
+          "Chọn file Excel (XLSX, XLS) hoặc Word (DOCX), tối đa 5 MB.",
+        );
       const bytes = await file.arrayBuffer();
       const fresh = await load();
-      const rows = await parseTaskExcel(bytes, fresh, month);
+      const rows = await parseTaskFile(file.name, bytes, fresh, month);
       setImportRows(rows);
       const invalid = rows.filter((r: any) => r.errors.length).length;
       setImportPhase(
@@ -673,7 +675,8 @@ export function AppProvider({
     } catch (e: any) {
       setImportPhase("Chưa nhập được file.");
       setError(
-        e.message || "Không đọc được Excel. Vui lòng chọn file mẫu đã điền.",
+        e.message ||
+          "Không đọc được file. Vui lòng chọn file Excel mẫu đã điền hoặc file Word giao nhiệm vụ.",
       );
     } finally {
       setBusy(false);

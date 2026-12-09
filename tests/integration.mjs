@@ -657,6 +657,45 @@ try {
       403,
     );
   });
+  await test("16c Hủy phê duyệt giao việc nhầm và xóa nhiệm vụ", async () => {
+    let wrong = (
+      await call(
+        "task",
+        {
+          title: "Nhiệm vụ phê duyệt nhầm",
+          month: "2026-10",
+          unit: "unit-8",
+          partners: [],
+          assignedDate: "2026-10-01",
+          due: "2026-10-30",
+          importCode: "WRONG-APPROVAL",
+          importAction: "submit",
+        },
+        unitUser,
+      )
+    ).data;
+    wrong = (await call("task-action", { ...wrong, action: "assign" }, admin))
+      .data;
+    assert.equal(wrong.status, "assigned");
+    wrong = (await call("task-action", { ...wrong, action: "unassign" }, admin))
+      .data;
+    assert.equal(wrong.status, "pending");
+    await call(
+      "task-delete",
+      { id: wrong.id, version: wrong.version },
+      unitUser,
+      403,
+    );
+    const deleted = (
+      await call("task-delete", { id: wrong.id, version: wrong.version }, admin)
+    ).data;
+    assert.equal(deleted.deleted.deletedTasks, 1);
+    assert.ok(
+      !(await call("data", undefined, admin)).data.tasks.some(
+        (item) => item.id === wrong.id,
+      ),
+    );
+  });
   await test("17 Đơn vị ngoài phạm vi không thấy dữ liệu", async () => {
     outsider = (await call("login", { username: "testubkt", password: pass }))
       .cookie;
@@ -921,6 +960,47 @@ try {
         ),
       );
     }
+  });
+  await test("26d Hủy xác nhận nhầm rồi xác nhận lại", async () => {
+    report = (await call("data", undefined, admin)).data.reports.find(
+      (item) => item.id === report.id,
+    );
+    await call(
+      "report-action",
+      { id: report.id, version: report.version, action: "revoke" },
+      unitUser,
+      403,
+    );
+    await call(
+      "report-action",
+      { id: report.id, version: report.version, action: "revoke" },
+      admin,
+    );
+    let d = (await call("data", undefined, admin)).data;
+    task = d.tasks.find((item) => item.id === task.id);
+    report = d.reports.find((item) => item.id === report.id);
+    assert.equal(report.state, "submitted");
+    assert.equal(report.reviewer, undefined);
+    assert.equal(task.status, "review");
+    assert.equal(task.progress, 80);
+    assert.equal(task.completed, undefined);
+    await call(
+      "report-action",
+      { id: report.id, version: report.version, action: "revoke" },
+      admin,
+      400,
+    );
+    await call(
+      "report-action",
+      { id: report.id, version: report.version, action: "confirm" },
+      admin,
+    );
+    d = (await call("data", undefined, admin)).data;
+    task = d.tasks.find((item) => item.id === task.id);
+    report = d.reports.find((item) => item.id === report.id);
+    assert.equal(task.status, "done");
+    assert.equal(task.progress, 125);
+    assert.ok(task.completed);
   });
   await test("27 Không sửa âm thầm báo cáo đã xác nhận", () =>
     call("report", { ...report, progress: 40 }, unitUser, 400));
