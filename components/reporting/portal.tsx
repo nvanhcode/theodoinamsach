@@ -93,6 +93,7 @@ export function ReportingPortal({
   const [proposalRows, setProposalRows] = useState<any[]>([]);
   const [proposalFile, setProposalFile] = useState("");
   const [proposalBusy, setProposalBusy] = useState(false);
+  const resultRef = useRef<HTMLTextAreaElement>(null);
   const [dialogViewport, setDialogViewport] = useState<React.CSSProperties>({});
   const seenDirectiveIds = useRef<Set<string> | null>(null);
   useEffect(() => {
@@ -337,6 +338,17 @@ export function ReportingPortal({
     return r;
   }
   async function save(submit: boolean) {
+    if (submit && !form.result?.trim()) {
+      // The submit button used to be silently disabled here, so users who only
+      // attached a report file could not tell why nothing happened.
+      setMessage("");
+      setError(
+        "Chưa gửi được: nhập KẾT QUẢ THỰC HIỆN trước khi gửi báo cáo lên admin (tệp minh chứng không thay cho phần này).",
+      );
+      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      resultRef.current?.focus({ preventScroll: true });
+      return;
+    }
     setBusy(true);
     setError("");
     setMessage("");
@@ -1894,6 +1906,7 @@ export function ReportingPortal({
                   <label className="form-field">
                     <span>KẾT QUẢ THỰC HIỆN *</span>
                     <textarea
+                      ref={resultRef}
                       rows={8}
                       maxLength={100000}
                       placeholder="Trình bày việc đã làm, kết quả đạt được, công việc đang triển khai và nội dung chưa hoàn thành…"
@@ -2113,6 +2126,15 @@ export function ReportingPortal({
               )}
               {!readOnly && (
                 <div className="form-footer">
+                  {error && (
+                    <div
+                      className="error-box"
+                      role="alert"
+                      style={{ flexBasis: "100%", margin: 0 }}
+                    >
+                      {error}
+                    </div>
+                  )}
                   <button
                     className="btn"
                     disabled={busy}
@@ -2122,7 +2144,7 @@ export function ReportingPortal({
                   </button>
                   <button
                     className="btn primary"
-                    disabled={busy || !form.result?.trim()}
+                    disabled={busy}
                     onClick={() => save(true)}
                   >
                     Gửi báo cáo lên admin
