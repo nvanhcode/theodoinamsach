@@ -57,9 +57,9 @@ try {
   const admin = (await call("login", { username: "admin", password: "admin" }))
     .cookie;
   let data = (await call("data", undefined, admin)).data;
-  assert.equal(data.users.length, 9);
+  assert.equal(data.users.length, 10);
   await Promise.all([call("bootstrap"), call("bootstrap")]);
-  assert.equal((await call("data", undefined, admin)).data.users.length, 9);
+  assert.equal((await call("data", undefined, admin)).data.users.length, 10);
   const names = [
       "bxdd",
       "vpdu",
@@ -669,7 +669,7 @@ try {
   );
   await call("bootstrap");
   data = (await call("data", undefined, admin)).data;
-  assert.equal(data.users.length, 10);
+  assert.equal(data.users.length, 11);
   assert.ok(data.tasks.length >= 44);
   assert.equal(data.tasks.filter((t) => t.month === "2026-11").length, 0);
   const force = data.users.find((u) => u.username === "vpdu");

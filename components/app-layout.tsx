@@ -31,10 +31,12 @@ import {
   blankData,
   orderedGroups,
 } from "@/components/common-ui";
+import { VIEWER_ROLE } from "@/lib/domain";
 import { reportingOnly } from "@/lib/report-access";
 import { unreadNoticeRecipientCount } from "@/lib/notice-receipts";
 import { trackingMonthOptions } from "@/lib/tracking-periods";
 import { ReportingPortal } from "@/components/reporting/portal";
+import { BtvPortal } from "@/components/btv/portal";
 import { LoginView } from "@/components/login-view";
 import { AppModals } from "@/components/app-modals";
 
@@ -126,6 +128,22 @@ export function AppLayout({
     return <LoginView />;
   }
 
+  const logout = async () => {
+    try {
+      await api("logout", {});
+    } finally {
+      setUser(null);
+      setData(blankData);
+      setForm({});
+      navigate("login");
+    }
+  };
+
+  // Checked first: whatever the address, this role only sees its dashboard.
+  if (has(user, VIEWER_ROLE)) {
+    return <BtvPortal data={data} load={load} onLogout={logout} />;
+  }
+
   if (reportingOnly(user)) {
     return (
       <ReportingPortal
@@ -134,16 +152,7 @@ export function AppLayout({
         load={load}
         markNoticeRead={markNoticeRead}
         api={api}
-        onLogout={async () => {
-          try {
-            await api("logout", {});
-          } finally {
-            setUser(null);
-            setData(blankData);
-            setForm({});
-            navigate("login");
-          }
-        }}
+        onLogout={logout}
       />
     );
   }

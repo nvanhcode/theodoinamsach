@@ -6,6 +6,8 @@ import {
 } from "@/lib/report-access";
 import { canReadTaskComment } from "@/lib/comment-access";
 import { provisionUnitAccounts } from "@/lib/unit-accounts";
+import { provisionBtvAccount } from "@/lib/btv-account";
+import { guardViewer, viewerData, viewerTimeline } from "@/lib/btv-server";
 import {
   readyTemplateBytes,
   readyTemplateName,
@@ -46,6 +48,7 @@ import {
   assertOpen,
 } from "@/lib/server";
 import {
+  VIEWER_ROLE,
   defaults,
   groups,
   initialUnits,
@@ -261,6 +264,7 @@ async function handle(req: Request, initialDefault = false) {
       });
     if (path === "bootstrap" && method === "GET") {
       await provisionUnitAccounts();
+      await provisionBtvAccount();
       return json({
         initialized: !!(await one("SELECT id FROM users LIMIT 1")),
       });
@@ -355,6 +359,7 @@ async function handle(req: Request, initialDefault = false) {
         );
       }
       await provisionUnitAccounts();
+      await provisionBtvAccount();
       const username = safe(b.username, 40).toLowerCase();
       const rate = "login:" + username;
       const ip = "ip:" + (req.headers.get("cf-connecting-ip") || "local");
@@ -426,6 +431,7 @@ async function handle(req: Request, initialDefault = false) {
     }
     const u: any = await user(req);
     check(u, "Vui lòng đăng nhập.", 401);
+    guardViewer(u, method, path);
     if (path === "me") return json({ user: u });
     if (path === "logout") {
       const token = req.headers
@@ -583,8 +589,10 @@ async function handle(req: Request, initialDefault = false) {
     }
     if (path === "data" && method === "GET") {
       await provisionUnitAccounts();
+      await provisionBtvAccount();
       await reconcileUnitDirectory();
       await reconcileBrand();
+      if (has(u, VIEWER_ROLE)) return json(await viewerData(u));
       await reconcileApprovedCompletions(u);
       const tasks = (await records("task")).filter((t: any) => canSee(u, t));
       const ids = new Set(tasks.map((t: any) => t.id));
@@ -650,6 +658,12 @@ async function handle(req: Request, initialDefault = false) {
             : [],
       });
     }
+    if (path === "btv-task" && method === "GET") {
+      check(has(u, VIEWER_ROLE));
+      return json(
+        await viewerTimeline(u, new URL(req.url).searchParams.get("id") || ""),
+      );
+    }
     if (path === "history" && method === "GET") {
       const rid = new URL(req.url).searchParams.get("id");
       if (rid) {
@@ -713,6 +727,18 @@ async function handle(req: Request, initialDefault = false) {
         "Phạm vi không hợp lệ.",
         400,
       );
+      const viewer = b.roles.includes(VIEWER_ROLE);
+      check(
+        !viewer || b.roles.length === 1,
+        "Vai trò Ban Thường vụ (chỉ xem) không được kết hợp với vai trò khác.",
+        400,
+      );
+      // The viewer role already covers its whole scope; being shared by several
+      // people, it also never asks anyone to change the password.
+      if (viewer) {
+        b.units = [];
+        b.groups = [];
+      }
       for (const unit of b.units)
         check(
           (await record(unit))?.kind === "unit",
@@ -753,8 +779,8 @@ async function handle(req: Request, initialDefault = false) {
             JSON.stringify(b.units),
             JSON.stringify(b.groups),
             b.active === false ? 0 : 1,
-            reset || b.requirePasswordChange ? 1 : old.must_change,
-            b.requirePasswordChange && !reset ? null : expiry,
+            viewer ? 0 : reset || b.requirePasswordChange ? 1 : old.must_change,
+            viewer || (b.requirePasswordChange && !reset) ? null : expiry,
             uid,
             b.version,
           ),
@@ -769,7 +795,7 @@ async function handle(req: Request, initialDefault = false) {
       } else
         await db().batch([
           stmt(
-            "INSERT INTO users(id,username,name,password,roles,units,groups,active,must_change,temp_until,version) VALUES(?,?,?,?,?,?,?,1,1,?,1)",
+            "INSERT INTO users(id,username,name,password,roles,units,groups,active,must_change,temp_until,version) VALUES(?,?,?,?,?,?,?,1,?,?,1)",
             uid,
             b.username.toLowerCase(),
             safe(b.name),
@@ -777,7 +803,8 @@ async function handle(req: Request, initialDefault = false) {
             JSON.stringify(b.roles),
             JSON.stringify(b.units),
             JSON.stringify(b.groups),
-            expiry,
+            viewer ? 0 : 1,
+            viewer ? null : expiry,
           ),
           log(u, "Cấp tài khoản", uid, null, { name: b.name, roles: b.roles }),
         ]);
@@ -2572,6 +2599,7 @@ async function handle(req: Request, initialDefault = false) {
           (!r.restricted || r.allowedUsers?.includes(u.id)) &&
             (office(u) ||
               has(u, "secretary") ||
+              (r.kind === "document" && has(u, VIEWER_ROLE)) ||
               (await records("task")).some(
                 (t: any) => t.documentId === r.id && canSee(u, t),
               )),

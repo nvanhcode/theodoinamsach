@@ -54,9 +54,10 @@ try {
     .prepare("SELECT username FROM users ORDER BY username")
     .all()
     .map((row) => row.username);
-  assert.equal(usernames.length, 9);
+  assert.equal(usernames.length, 10);
   assert.ok(usernames.includes("admin"));
   assert.deepEqual(usernames.filter((username) => username !== "admin"), [
+    "btvnamsach",
     "bxdd",
     "congan",
     "hdnd",

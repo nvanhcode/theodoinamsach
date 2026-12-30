@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { VIEWER_ROLE } from "./domain";
 export const db = () => (env as any).DB;
 export const bucket = () => (env as any).BUCKET;
 export const now = () => new Date().toISOString();
@@ -154,6 +155,13 @@ export const log = (
     after ? JSON.stringify(after) : null,
     now(),
   );
+/** Last line of defence: the read-only role never writes business records. */
+const assertWriter = (u: any) =>
+  check(
+    !u?.roles?.includes(VIEWER_ROLE),
+    "Tài khoản chỉ xem không được thay đổi dữ liệu.",
+    403,
+  );
 export async function insert(
   kind: string,
   data: any,
@@ -163,6 +171,7 @@ export async function insert(
   extra: any[] = [],
   action?: string,
 ) {
+  assertWriter(u);
   const time = now();
   await db().batch([
     stmt(
@@ -173,7 +182,7 @@ export async function insert(
       JSON.stringify(data),
       time,
     ),
-    log(u, action || ("Tạo " + kind), rid, null, data),
+    log(u, action || "Tạo " + kind, rid, null, data),
     ...extra,
   ]);
   return { id: rid, kind, ...data, version: 1, updated: time };
@@ -185,6 +194,7 @@ export async function update(
   action = "Sửa",
   extra: any[] | ((op: string) => any[]) = [],
 ) {
+  assertWriter(u);
   const time = now();
   const op = id();
   const clean = { ...data, _operation: op };
@@ -243,6 +253,7 @@ export async function updatePair(
   action: string,
   actionB?: string,
 ) {
+  assertWriter(u);
   const op = id(),
     time = now();
   const clean = (d: any) => {

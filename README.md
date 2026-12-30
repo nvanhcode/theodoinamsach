@@ -76,6 +76,14 @@ Dùng systemd hoặc trình quản lý tiến trình của hosting để tự kh
 
 Hosting chỉ hỗ trợ PHP/MySQL không chạy được gói này. Không chạy nhiều bản sao ứng dụng cùng ghi một SQLite trên ổ mạng.
 
+## Tài khoản Ban Thường vụ (chỉ xem)
+
+Lần khởi động đầu tiên sau nâng cấp, hệ thống tự tạo tài khoản `BTVNAMSACH` với vai trò `BTV_VIEWER`; mật khẩu khởi tạo được bàn giao riêng, mã nguồn chỉ giữ mã băm. Nếu tên đăng nhập đã có, hệ thống chỉ chỉnh vai trò và giữ nguyên mật khẩu. Việc này chỉ chạy một lần, nên các thay đổi sau đó của quản trị viên được giữ lại.
+
+- Đổi mật khẩu, khóa hoặc mở khóa: Quản trị → Đơn vị – Tài khoản. Mỗi lần lưu tài khoản đều thu hồi mọi phiên đang đăng nhập của tài khoản đó.
+- Máy chủ từ chối mọi chức năng không nằm trong danh sách được xem ở `lib/btv-server.ts`.
+- Kiểm thử: `node tests/btv-viewer.mjs` và `node tests/btv-access.mjs` (chạy `node selfhost/build.mjs` trước).
+
 ## Dữ liệu và cập nhật
 
 - `data/nam-sach.sqlite`: tài khoản, nhiệm vụ, báo cáo, thông báo, đơn vị, thiết lập và lịch sử.

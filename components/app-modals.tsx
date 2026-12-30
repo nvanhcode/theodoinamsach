@@ -78,6 +78,7 @@ import {
   localDate,
   completionLabel,
   completionTiming,
+  VIEWER_ROLE,
 } from "@/lib/domain";
 import {
   exportReport,
@@ -2069,7 +2070,14 @@ export function AppModals() {
                           change(
                             "roles",
                             yes
-                              ? [...form.roles, k]
+                              ? k === VIEWER_ROLE
+                                ? [k]
+                                : [
+                                    ...form.roles.filter(
+                                      (x: string) => x !== VIEWER_ROLE,
+                                    ),
+                                    k,
+                                  ]
                               : form.roles.filter((x: string) => x !== k),
                           )
                         }

@@ -1,3 +1,5 @@
+/** Read-only role of the shared Standing Committee account. */
+export const VIEWER_ROLE = "BTV_VIEWER";
 export const roleNames: Record<string, string> = {
   admin: "Chánh Văn phòng",
   deputy: "Phó Chánh Văn phòng",
@@ -11,6 +13,7 @@ export const roleNames: Record<string, string> = {
   partner: "Đơn vị phối hợp",
   inspector: "Kiểm tra, giám sát",
   tech: "Quản trị kỹ thuật",
+  [VIEWER_ROLE]: "Ban Thường vụ · Lãnh đạo theo dõi, giám sát (chỉ xem)",
 };
 export const stateNames: Record<string, string> = {
   draft: "Dự thảo",
@@ -90,7 +93,7 @@ export function canSee(u: any, t: any) {
   if (has(u, "chair") && ["UBND", "Giáo dục, y tế"].includes(t.group))
     return true;
   if (has(u, "council") && t.group === "HĐND") return true;
-  if (has(u, "inspector")) return true;
+  if (has(u, "inspector", VIEWER_ROLE)) return true;
   return (
     u.units?.includes(t.unit) ||
     t.partners?.some((x: string) => u.units?.includes(x)) ||
