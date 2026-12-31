@@ -124,7 +124,13 @@ try {
         admin,
       )
     ).data;
-  const main = await task({ title: "Rà soát đảng viên", documentId: open.id });
+  const main = await task({
+    title: "Rà soát đảng viên",
+    documentId: open.id,
+    assignedTime: "08:30",
+    draftSentDate: localDay(-2),
+  });
+  await call("task", { ...main, draftSentDate: "20/10/2026" }, admin, 400);
   const late = await task({ title: "Việc quá hạn", due: localDay(-4) });
   const draft = await task({ title: "Dự thảo", importAction: "draft" });
   const hidden = await task({
@@ -161,6 +167,9 @@ try {
     seen.tasks.map((t) => t.id).sort(),
     [main.id, late.id].sort(),
   );
+  const shown = seen.tasks.find((t) => t.id === main.id);
+  assert.equal(shown.assignedTime, "08:30");
+  assert.equal(shown.draftSentDate, localDay(-2));
   assert.deepEqual(
     seen.documents.map((d) => d.id),
     [open.id],

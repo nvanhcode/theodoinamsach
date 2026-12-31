@@ -398,10 +398,15 @@ export function parseTaskRows(
     const owner = keep("Người phụ trách", "owner");
     const assignedDate =
         date(get("Ngày giao")) || old?.assignedDate || `${period}-01`,
+      draftSentDate =
+        old && !present("Ngày gửi dự thảo văn bản")
+          ? old.draftSentDate || ""
+          : date(get("Ngày gửi dự thảo văn bản")),
       due = date(get("Thời hạn hoàn thành"));
     for (const [label, v] of [
       ["Ngày giao", assignedDate],
       ["Thời hạn", due],
+      ...(draftSentDate ? [["Ngày gửi dự thảo văn bản", draftSentDate]] : []),
     ]) {
       const d = new Date(v + "T00:00:00Z");
       if (
@@ -488,6 +493,7 @@ export function parseTaskRows(
       leader: keep("Lãnh đạo theo dõi", "leader"),
       assignedDate,
       assignedTime,
+      draftSentDate,
       due,
       reportFrequency,
       reportHour: reportHour || cfg.hour,
@@ -511,6 +517,7 @@ export function parseTaskRows(
         "leader",
         "assignedDate",
         "assignedTime",
+        "draftSentDate",
         "due",
         "measure",
         "output",

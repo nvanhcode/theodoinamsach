@@ -13,6 +13,7 @@ export const exportColumns: Record<string, string> = {
   title: "Nội dung nhiệm vụ",
   assignedDate: "Ngày giao",
   assignedTime: "Giờ giao",
+  draftSentDate: "Ngày gửi dự thảo văn bản",
   originalDue: "Thời hạn gốc",
   due: "Thời hạn hiện hành",
   unit: "Đơn vị chủ trì",
@@ -52,7 +53,7 @@ export function reportRows(tasks: any[], columns: string[], data: any) {
       document: doc.title || "",
       unit: un(t.unit),
       partners: t.partners?.map(un).join("; "),
-      status: stateNames[t.status],
+      status: t.statusLabel || stateNames[t.status],
       evidence: data.files
         .filter((f: any) => f.parent_id === t.id || f.taskId === t.id)
         .map((f: any) => f.name)
@@ -63,7 +64,7 @@ export function reportRows(tasks: any[], columns: string[], data: any) {
       ...columns.map((c) => {
         const value = String(r[c] ?? "");
         if (
-          ["assignedDate", "due", "originalDue"].includes(c) &&
+          ["assignedDate", "draftSentDate", "due", "originalDue"].includes(c) &&
           /^\d{4}-\d{2}-\d{2}$/.test(value)
         )
           return value.split("-").reverse().join("/");
@@ -87,6 +88,8 @@ export async function exportReport(
   data: any,
   month: string,
   range: string,
+  /** Overrides the period line and file name when the scope is not a period. */
+  custom?: { period: string; filename: string },
 ) {
   const names = columns.map((c) => exportColumns[c]);
   const un = (id: string) =>
@@ -94,8 +97,9 @@ export async function exportReport(
   const rows = reportRows(tasks, columns, data);
   const headers = ["TT", ...names];
   const title = "BÁO CÁO KẾT QUẢ THỰC HIỆN KẾT LUẬN, CHỈ ĐẠO";
-  const period =
-    range === "week"
+  const period = custom
+    ? custom.period
+    : range === "week"
       ? "Báo cáo tuần hiện tại"
       : range === "custom"
         ? "Báo cáo theo khoảng ngày giao đã chọn"
@@ -108,7 +112,10 @@ export async function exportReport(
               month.slice(0, 4)
             : "Tháng " + Number(month.slice(5)) + "/" + month.slice(0, 4);
   const org = data.settings.organization;
-  const filename = "Bao-cao-Nam-Sach-" + range + "-" + month + "." + format;
+  const filename =
+    (custom?.filename || "Bao-cao-Nam-Sach-" + range + "-" + month) +
+    "." +
+    format;
   if (!["xls", "docx"].includes(format))
     throw new Error("Chọn Excel 97–2003 (.xls) hoặc Word (.docx).");
   const widths = headers.map((h, i) =>
@@ -345,6 +352,7 @@ export async function exportAssignmentExcel(
     "Lãnh đạo theo dõi",
     "Ngày giao",
     "Giờ giao",
+    "Ngày gửi dự thảo văn bản",
     "Thời hạn hoàn thành",
     "Lịch báo cáo",
     "Chỉ tiêu",
@@ -402,6 +410,7 @@ export async function exportAssignmentExcel(
       t.leader || "",
       date(t.assignedDate),
       time ? (time[0] * 60 + time[1]) / 1440 : null,
+      date(t.draftSentDate),
       date(t.due),
       reportScheduleLabel(t, cfg),
       Number(t.target) || 0,
@@ -454,9 +463,9 @@ export async function exportAssignmentExcel(
     wch:
       i === 0
         ? 5
-        : [4, 3, 21, 22, 23].includes(i)
+        : [4, 3, 22, 23, 24].includes(i)
           ? 48
-          : [6, 7, 13].includes(i)
+          : [6, 7, 14].includes(i)
             ? 30
             : Math.max(16, h.length + 2),
   }));
@@ -469,13 +478,13 @@ export async function exportAssignmentExcel(
       "A5:" + X.utils.encode_cell({ r: rows.length + 4, c: heads.length - 1 }),
   };
   for (let r = 5; r < rows.length + 5; r++) {
-    for (const c of [10, 12]) {
+    for (const c of [10, 12, 13]) {
       const cell = ws[X.utils.encode_cell({ r, c })];
       if (cell) cell.z = "dd/mm/yyyy";
     }
     const tm = ws[X.utils.encode_cell({ r, c: 11 })];
     if (tm) tm.z = "hh:mm";
-    const pr = ws[X.utils.encode_cell({ r, c: 17 })];
+    const pr = ws[X.utils.encode_cell({ r, c: 18 })];
     if (pr) pr.z = "0%";
   }
   const book = X.utils.book_new();

@@ -82,6 +82,7 @@ const assignmentData = {
       partners: [],
       assignedDate: "2026-10-02",
       assignedTime: "14:20",
+      draftSentDate: "2026-10-20",
       due: "2026-10-31",
       reportFrequency: "daily",
       reportHour: "15:30",
@@ -113,8 +114,11 @@ assert.equal(as.E6.v, "Nhiệm vụ đã cập nhật");
 assert.equal(as.K6.t, "n");
 assert.equal(as.L6.t, "n");
 assert.ok(Math.abs(as.L6.v - (14 * 60 + 20) / 1440) < 1e-8);
-assert.equal(as.R6.v, 0.75);
-assert.equal(as.N6.v, "Hằng ngày, trước 15:30");
+assert.equal(as.M5.v, "Ngày gửi dự thảo văn bản");
+assert.equal(as.M6.w, "20/10/2026");
+assert.equal(as.N6.w, "31/10/2026");
+assert.equal(as.S6.v, 0.75);
+assert.equal(as.O6.v, "Hằng ngày, trước 15:30");
 assert.equal(ab.Sheets["Tong hop don vi"].C5.v, 1);
 assert.equal(ab.Sheets["Tong hop don vi"].I5.v, 0.75);
 writeFileSync(".sites-runtime/export-test/assignment.xlsx", assignmentBytes);

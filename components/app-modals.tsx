@@ -295,6 +295,12 @@ export function AppModals() {
                             ? " · " + selectedTask.assignedTime
                             : ""),
                       ],
+                      [
+                        "Ngày gửi dự thảo văn bản",
+                        selectedTask.draftSentDate
+                          ? fmt(selectedTask.draftSentDate)
+                          : "—",
+                      ],
                       ["Thời hạn gốc", fmt(selectedTask.originalDue)],
                       ["Thời hạn hiện hành", fmt(selectedTask.due)],
                       ...(completionTiming(selectedTask)
@@ -1113,6 +1119,7 @@ export function AppModals() {
                         state: "Trạng thái báo cáo",
                         assignedDate: "Ngày giao",
                         assignedTime: "Giờ giao",
+                        draftSentDate: "Ngày gửi dự thảo văn bản",
                         reason: "Lý do / Yêu cầu bổ sung",
                         result: "Kết quả thực hiện",
                         difficulty: "Khó khăn, vướng mắc",
@@ -1638,6 +1645,13 @@ export function AppModals() {
                     type="time"
                     value={form.assignedTime || ""}
                     onChange={(e) => change("assignedTime", e.target.value)}
+                  />
+                </Field>
+                <Field label="Ngày gửi dự thảo văn bản (tùy chọn)">
+                  <input
+                    type="date"
+                    value={form.draftSentDate || ""}
+                    onChange={(e) => change("draftSentDate", e.target.value)}
                   />
                 </Field>
                 <Field label="Thời hạn hoàn thành *">

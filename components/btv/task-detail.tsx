@@ -172,6 +172,9 @@ function DetailBody({ row, data }: { row: ViewerRow; data: any }) {
               fmt(t.assignedDate) +
                 (t.assignedTime ? " " + t.assignedTime : "")}
           </Info>
+          <Info label="Ngày gửi dự thảo văn bản">
+            {t.draftSentDate && fmt(t.draftSentDate)}
+          </Info>
           <Info label="Mức độ ưu tiên">
             {priorities[t.priority] || t.priority}
           </Info>

@@ -149,6 +149,7 @@ export function AppProvider({
     "document",
     "title",
     "assignedDate",
+    "draftSentDate",
     "due",
     "unit",
     "lastReport",

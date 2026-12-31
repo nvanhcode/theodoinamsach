@@ -43,6 +43,7 @@ const taskKeys = [
   "field",
   "assignedDate",
   "assignedTime",
+  "draftSentDate",
   "due",
   "originalDue",
   "priority",

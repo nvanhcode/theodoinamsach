@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Clock3,
+  Download,
   Eye,
   Hourglass,
   LogOut,
@@ -23,10 +24,12 @@ import {
   fulltime,
   localDate,
 } from "@/components/common-ui";
+import { exportReport } from "@/lib/exports";
 import {
   baseRows,
   emptyFilters,
   flagOptions,
+  groupLabels,
   matches,
   sortRows,
   statusOptions,
@@ -70,6 +73,25 @@ const reportStates: Record<string, string> = {
   returned: "Yêu cầu bổ sung",
 };
 type Patch = Partial<ViewerFilters>;
+const exportedColumns = [
+  "number",
+  "document",
+  "title",
+  "assignedDate",
+  "assignedTime",
+  "draftSentDate",
+  "due",
+  "unit",
+  "partners",
+  "leader",
+  "owner",
+  "progress",
+  "status",
+  "result",
+  "difficulty",
+  "proposal",
+  "note",
+];
 
 export function BtvPortal({
   data,
@@ -85,6 +107,7 @@ export function BtvPortal({
   const [selected, setSelected] = useState("");
   const [presenting, setPresenting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const listRef = useRef<HTMLElement>(null);
   const cfg = { ...defaults, ...data.settings };
 
@@ -231,24 +254,65 @@ export function BtvPortal({
       : overduePage
         ? "Nhiệm vụ quá hạn"
         : "Danh sách nhiệm vụ";
+  /** Every task of the list as filtered on screen, not only the open page. */
+  const exportList = async () => {
+    setExporting(true);
+    try {
+      await exportReport(
+        "xls",
+        sortRows(list, "", 1).map((r) => ({
+          ...r.task,
+          statusLabel:
+            groupLabels[r.group] + (r.pending ? " · Chờ phê duyệt" : ""),
+        })),
+        exportedColumns,
+        { ...data, settings: cfg },
+        "",
+        "",
+        {
+          period: `${listTitle} · ${scopeLabel}`,
+          filename: "Nhiem-vu-Nam-Sach-" + localDate(),
+        },
+      );
+      toast.success(`Đã xuất ${list.length} nhiệm vụ ra file Excel.`);
+    } catch (e: any) {
+      toast.error("Chưa xuất được file: " + e.message);
+    } finally {
+      setExporting(false);
+    }
+  };
+  const exportButton = (
+    <button
+      type="button"
+      className="btv-btn"
+      disabled={exporting || !list.length}
+      onClick={exportList}
+    >
+      <Download size={16} aria-hidden />
+      Xuất Excel ({list.length} nhiệm vụ)
+    </button>
+  );
   const taskList = (
     <section className="btv-panel" ref={listRef}>
       <header>
         <h2>
           {listTitle} ({list.length})
         </h2>
-        {(filters.status || filters.flag) && (
-          <button
-            type="button"
-            className="btv-btn"
-            onClick={() => {
-              patch({ status: "", flag: "" });
-              if (view === "nhiem-vu") go("tong-quan");
-            }}
-          >
-            Bỏ lọc, về tổng quan
-          </button>
-        )}
+        <div className="btv-actions">
+          {(filters.status || filters.flag) && (
+            <button
+              type="button"
+              className="btv-btn"
+              onClick={() => {
+                patch({ status: "", flag: "" });
+                if (view === "nhiem-vu") go("tong-quan");
+              }}
+            >
+              Bỏ lọc, về tổng quan
+            </button>
+          )}
+          {exportButton}
+        </div>
       </header>
       <TaskTable
         rows={list}
@@ -364,6 +428,7 @@ export function BtvPortal({
               <RefreshCw size={16} aria-hidden />
               Làm mới dữ liệu
             </button>
+            {exportButton}
             <button
               type="button"
               className="btv-btn main"

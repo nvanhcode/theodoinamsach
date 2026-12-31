@@ -1300,6 +1300,14 @@ async function handle(req: Request, initialDefault = false) {
         "Ngày giao nhiệm vụ không hợp lệ.",
         400,
       );
+      const draftSentDate = b.draftSentDate ?? old?.draftSentDate ?? "";
+      check(
+        !draftSentDate ||
+          (/^\d{4}-\d{2}-\d{2}$/.test(draftSentDate) &&
+            !Number.isNaN(Date.parse(draftSentDate + "T00:00:00+07:00"))),
+        "Ngày gửi dự thảo văn bản không hợp lệ.",
+        400,
+      );
       const reportFrequency =
         b.reportFrequency ?? old?.reportFrequency ?? "default";
       const reportHour = b.reportHour ?? old?.reportHour ?? "15:30";
@@ -1372,6 +1380,7 @@ async function handle(req: Request, initialDefault = false) {
         field: safe(b.field, 150),
         assignedDate: b.assignedDate,
         assignedTime,
+        draftSentDate,
         due: b.due,
         originalDue: old?.originalDue || b.due,
         priority: b.priority || "normal",

@@ -28,6 +28,7 @@ const tasks = input.map((r, i) => ({
   month: "2026-10",
   status: "working",
   assignedDate: "2026-10-11",
+  draftSentDate: "2026-10-20",
   due: "2026-10-31",
   progress: 50,
   result:
@@ -75,6 +76,7 @@ const columns = [
   "progress",
   "status",
   "note",
+  "draftSentDate",
 ];
 await exportReport("xls", tasks, columns, data, "2026-10", "month");
 const bytes = new Uint8Array(await saved.arrayBuffer());
@@ -88,6 +90,8 @@ assert.equal(rows.length, 51);
 assert.equal(rows[7][1], tasks[0].title);
 assert.equal(rows[7][2], "11/10/2026");
 assert.equal(rows[7][6], 50);
+assert.equal(rows[6][9], "Ngày gửi dự thảo văn bản");
+assert.equal(rows[7][9], "20/10/2026");
 writeFileSync("/tmp/ns-export-qa/report.xls", bytes);
 await exportReport("docx", tasks, columns, data, "2026-10", "month");
 writeFileSync(

@@ -181,7 +181,12 @@ globalThis.setTimeout = (callback) => {
   return 0;
 };
 await exportAssignmentExcel(
-  { ...data, tasks: [old], files: [], reports: [] },
+  {
+    ...data,
+    tasks: [{ ...old, draftSentDate: "2026-10-20" }],
+    files: [],
+    reports: [],
+  },
   "2026-10",
 );
 const roundtrip = await parseTaskExcel(
@@ -196,6 +201,7 @@ assert.equal(roundtrip[0].payload.version, 3);
 assert.equal(roundtrip[0].payload.due, "2026-10-31");
 assert.equal(roundtrip[0].payload.assignedDate, "2026-10-02");
 assert.equal(roundtrip[0].payload.assignedTime, "14:20");
+assert.equal(roundtrip[0].payload.draftSentDate, "2026-10-20");
 assert.equal(roundtrip[0].payload.progress, 60);
 assert.equal(roundtrip[0].payload.partnerUpdateRequired, true);
 globalThis.setTimeout = originalSetTimeout;
